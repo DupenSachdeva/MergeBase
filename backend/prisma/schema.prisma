@@ -1,0 +1,75 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  username  String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions ChallengeSession[]
+
+  @@index([email])
+  @@index([username])
+}
+
+model Challenge {
+  id                String   @id @default(cuid())
+  title             String
+  description       String   @db.Text
+  difficulty        String   @default("MEDIUM")
+  capabilities      String   @default("GIT") // JSON serialized array
+  starterConfig     String   @db.Text // JSON
+  evaluationRules   String   @db.Text // JSON
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  sessions ChallengeSession[]
+
+  @@index([difficulty])
+}
+
+model ChallengeSession {
+  id          String   @id @default(cuid())
+  userId      String
+  challengeId String
+  containerId String?  @unique
+  status      String   @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  evaluation EvaluationResult?
+
+  @@index([userId])
+  @@index([challengeId])
+  @@index([status])
+}
+
+model EvaluationResult {
+  id            String   @id @default(cuid())
+  sessionId     String   @unique
+  success       Boolean
+  score         Int      @default(0)
+  feedback      String   @db.Text // JSON array
+  evaluatedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  session ChallengeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
