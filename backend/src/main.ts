@@ -15,13 +15,6 @@ async function bootstrap() {
   const logger = app.get(LoggerService);
   const ptyService = app.get(PtyService);
 
-  // Middleware
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Methods', 'GET,HEAD,PUT,PATCH,POST,DELETE');
-    res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-    next();
-  });
 
   // Global validation
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
@@ -47,8 +40,13 @@ async function bootstrap() {
     process.exit(0);
   });
 
+app.enableCors({
+    origin: true,
+    credentials: true,
+  });
+
   const port = process.env.PORT || 3000;
-  await app.listen(port);
+  await app.listen(port,'0.0.0.0');
 
   logger.log(`MergeBase backend started on port ${port}`, {});
 }

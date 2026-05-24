@@ -29,9 +29,9 @@ model Challenge {
   title             String
   description       String   @db.Text
   difficulty        String   @default("MEDIUM")
-  capabilities      String   @default("GIT") // JSON serialized array
-  starterConfig     String   @db.Text // JSON
-  evaluationRules   String   @db.Text // JSON
+  capabilities      String   @default("GIT")
+  starterConfig     String   @db.Text
+  evaluationRules   String   @db.Text
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -65,7 +65,7 @@ model EvaluationResult {
   sessionId     String   @unique
   success       Boolean
   score         Int      @default(0)
-  feedback      String   @db.Text // JSON array
+  feedback      String   @db.Text
   evaluatedAt   DateTime @default(now())
   createdAt     DateTime @default(now())
 

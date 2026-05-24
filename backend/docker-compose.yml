@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: mergebase-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: mergebase
+      MYSQL_USER: mergebase
+      MYSQL_PASSWORD: mergebase
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost']
+      timeout: 20s
+      retries: 10
+
+  # NestJS Backend
+  backend:
+    build: .
+    container_name: mergebase-backend
+    environment:
+      DATABASE_URL: "mysql://mergebase:mergebase@mysql:3306/mergebase"
+      JWT_SECRET: "mergebase-jwt-secret-dev"
+      JWT_EXPIRATION: "24h"
+      JWT_REFRESH_EXPIRATION: "7d"
+      NODE_ENV: "development"
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/dist
+    command: npm run dev
+
+volumes:
+  mysql_data:

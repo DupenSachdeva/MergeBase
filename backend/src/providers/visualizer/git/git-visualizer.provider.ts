@@ -7,7 +7,7 @@ import {
   VisualizationRef,
 } from '../interfaces/visualizer.interface';
 import { LoggerService } from '@/shared/logger/logger.service';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
@@ -39,10 +39,7 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
   private async getCommitNodes(containerId: string): Promise<VisualizationNode[]> {
     try {
-      const output = execSync(
-        `docker exec ${containerId} bash -c "cd /workspace && git log --all --pretty=format:'%H|%s' 2>/dev/null || echo ''"`,
-        { timeout: 10000 }
-      ).toString();
+      const output = this.runGit(containerId, ['log', '--all', '--pretty=format:%H|%s']).toString();
 
       if (!output.trim()) {
         return [];
@@ -68,10 +65,12 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
   private async getCommitEdges(containerId: string): Promise<VisualizationEdge[]> {
     try {
-      const output = execSync(
-        `docker exec ${containerId} bash -c "cd /workspace && git rev-list --all --parents 2>/dev/null | head -100 || echo ''"`,
-        { timeout: 10000 }
-      ).toString();
+      const output = this.runGit(containerId, [
+        'rev-list',
+        '--all',
+        '--parents',
+        '--max-count=100',
+      ]).toString();
 
       if (!output.trim()) {
         return [];
@@ -103,10 +102,11 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
     try {
       // Get branches
-      const branchOutput = execSync(
-        `docker exec ${containerId} bash -c "cd /workspace && git branch -a --format='%(refname:short)|%(objectname:short)' 2>/dev/null || echo ''"`,
-        { timeout: 10000 }
-      ).toString();
+      const branchOutput = this.runGit(containerId, [
+        'branch',
+        '-a',
+        '--format=%(refname:short)|%(objectname:short)',
+      ]).toString();
 
       branchOutput
         .trim()
@@ -123,10 +123,7 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
       // Get HEAD
       try {
-        const headOutput = execSync(
-          `docker exec ${containerId} bash -c "cd /workspace && git rev-parse HEAD 2>/dev/null || echo ''"`,
-          { timeout: 10000 }
-        ).toString();
+        const headOutput = this.runGit(containerId, ['rev-parse', 'HEAD']).toString();
 
         if (headOutput.trim()) {
           refs.push({
@@ -139,10 +136,7 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
       // Get tags
       try {
-        const tagOutput = execSync(
-          `docker exec ${containerId} bash -c "cd /workspace && git tag 2>/dev/null || echo ''"`,
-          { timeout: 10000 }
-        ).toString();
+        const tagOutput = this.runGit(containerId, ['tag']).toString();
 
         tagOutput
           .trim()
@@ -165,5 +159,12 @@ export class GitVisualizerProvider implements IVisualizerProvider {
 
   getCapabilities(): string[] {
     return ['GIT'];
+  }
+
+  private runGit(containerId: string, args: string[], timeout = 10000): Buffer {
+    return execFileSync('docker', ['exec', containerId, 'git', '-C', '/workspace', ...args], {
+      timeout,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
   }
 }
