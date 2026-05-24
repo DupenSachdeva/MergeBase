@@ -9,6 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Socket, Server } from 'socket.io';
 import { PtyService } from './pty.service';
+import { SessionService } from '@/modules/session/session.service';
 import { LoggerService } from '@/shared/logger/logger.service';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -17,8 +18,11 @@ export class PtyGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
 
+  private clientSessions = new Map<string, string>();
+
   constructor(
     private pty: PtyService,
+    private sessions: SessionService,
     private logger: LoggerService
   ) {}
 
@@ -29,21 +33,52 @@ export class PtyGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   handleDisconnect(client: Socket) {
     const reqId = uuidv4();
-    this.logger.log('Terminal client disconnected', { reqId, clientId: client.id });
+    const sessionId = this.clientSessions.get(client.id);
+
+    if (sessionId) {
+      this.pty.destroyPty(sessionId);
+      this.clientSessions.delete(client.id);
+    }
+
+    this.logger.log('Terminal client disconnected', { reqId, clientId: client.id, sessionId });
   }
 
   @SubscribeMessage('terminal:connect')
-  handleTerminalConnect(
+  async handleTerminalConnect(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { sessionId: string; containerId: string }
+    @MessageBody() data: { sessionId?: string; containerId?: string }
   ) {
     const reqId = uuidv4();
-    const { sessionId, containerId } = data;
+    const sessionId = data?.sessionId;
 
-    this.logger.log('Terminal connect requested', { reqId, sessionId, containerId });
+    this.logger.log('Terminal connect requested', {
+      reqId,
+      sessionId,
+      requestedContainerId: data?.containerId,
+    });
 
     try {
+      if (!sessionId) {
+        client.emit('terminal:error', {
+          sessionId,
+          error: 'Terminal session id is required',
+        });
+        return;
+      }
+
+      const session = await this.sessions.findById(sessionId);
+      const containerId = session.containerId;
+
+      if (!containerId) {
+        client.emit('terminal:error', {
+          sessionId,
+          error: 'Terminal session is missing sandbox container information',
+        });
+        return;
+      }
+
       const ptyProcess = this.pty.createPty(sessionId, containerId);
+      this.clientSessions.set(client.id, sessionId);
 
       ptyProcess.onData((output: string) => {
         client.emit('terminal:output', {
@@ -120,10 +155,15 @@ export class PtyGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('terminal:disconnect')
   handleTerminalDisconnect(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { sessionId: string }
+    @MessageBody() data: { sessionId?: string }
   ) {
-    const { sessionId } = data;
+    const sessionId = data?.sessionId ?? this.clientSessions.get(client.id);
+    if (!sessionId) {
+      return;
+    }
+
     this.pty.destroyPty(sessionId);
+    this.clientSessions.delete(client.id);
     client.emit('terminal:disconnected', { sessionId });
   }
 }

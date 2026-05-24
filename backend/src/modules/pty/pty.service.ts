@@ -21,14 +21,20 @@ export class PtyService {
     this.logger.log('Creating PTY process', { reqId, sessionId, containerId });
 
     try {
-      const command = `docker`;
-      const args = ['exec', '-i', containerId, 'bash', '-i'];
+      this.destroyExistingPty(sessionId);
+
+      const command = 'docker';
+      const args = ['exec', '-it', '--workdir', '/workspace', containerId, 'bash'];
 
       const pty = spawn(command, args, {
         name: 'xterm-color',
-        cols,
-        rows,
-        cwd: '/workspace',
+        cols: this.normalizeDimension(cols, 120),
+        rows: this.normalizeDimension(rows, 30),
+        cwd: this.getHostCwd(),
+        env: {
+          ...process.env,
+          TERM: 'xterm-256color',
+        },
       });
 
       this.ptyProcesses.set(sessionId, {
@@ -91,5 +97,28 @@ export class PtyService {
     }
 
     this.logger.log('All PTY processes cleaned up', { reqId });
+  }
+
+  private destroyExistingPty(sessionId: string): void {
+    const existing = this.ptyProcesses.get(sessionId);
+    if (!existing) {
+      return;
+    }
+
+    try {
+      existing.pty.kill();
+    } catch {
+      // Existing PTY may already be closed.
+    }
+
+    this.ptyProcesses.delete(sessionId);
+  }
+
+  private getHostCwd(): string {
+    return process.cwd();
+  }
+
+  private normalizeDimension(value: number, fallback: number): number {
+    return Number.isInteger(value) && value > 0 ? value : fallback;
   }
 }
