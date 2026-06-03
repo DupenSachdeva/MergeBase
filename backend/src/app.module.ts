@@ -9,6 +9,7 @@ import { OrchestratorModule } from './orchestrators/orchestrator.module';
 import { SandboxModule } from './providers/sandbox/sandbox.module';
 import { VisualizerModule } from './providers/visualizer/visualizer.module';
 import { EvaluationModule } from './providers/evaluation/evaluation.module';
+import { AiModule } from './modules/AI/ai.module';
 import { PrismaService } from './prisma/prisma.service';
 import { LoggerService } from './shared/logger/logger.service';
 import { TestController } from './shared/controllers/test.controller';
@@ -28,6 +29,7 @@ import { VisualizerController } from './shared/controllers/visualizer.controller
     SandboxModule,
     VisualizerModule,
     EvaluationModule,
+    AiModule,
   ],
   controllers: [TestController, VisualizerController],
   providers: [PrismaService, LoggerService],
